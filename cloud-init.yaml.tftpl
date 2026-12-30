@@ -1,0 +1,26 @@
+#cloud-config
+bootcmd:
+  - udevadm wait --timeout=300 /dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_id}
+
+fs_setup:
+  - device: /dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_id}
+    filesystem: ext4
+    label: actual-budget-data
+
+packages:
+  - podman
+
+runcmd:
+  - |
+    podman run --rm --privileged -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v /:/target \
+             --pid=host --security-opt label=type:unconfined_t \
+             quay.io/yiyunliu/actual-budget-bootc:latest \
+             bootc install to-existing-root \
+             && touch /run/bootc-installed
+
+power_state:
+  mode: reboot
+  delay: now
+  message: "Rebooting after initializing bootc"
+  timeout: 30
+  condition: test -f /run/bootc-installed

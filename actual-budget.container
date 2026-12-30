@@ -1,0 +1,18 @@
+[Unit]
+Description=A budgeting app
+RequiresMountsFor=/var/lib/actual
+AssertPathIsMountPoint=/var/lib/actual
+
+[Container]
+GlobalArgs=--storage-opt=additionalimagestore=/usr/lib/bootc/storage
+ContainerName=actual-budget
+Image=docker.io/actualbudget/actual-server:sha-a08781c-alpine@sha256:cdd09d94083673f0512408bb5d46e74b405cc15620efe54ae4b5ca513c7d7d1e
+Mount=type=bind,src=/var/lib/actual,dst=/data,rw=true,idmap,relabel=private
+UserNS=auto:size=65536
+PublishPort=5006:5006
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

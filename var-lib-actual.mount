@@ -1,0 +1,8 @@
+[Unit]
+Description=Mount the data directory for actual budget
+
+[Mount]
+What=/dev/disk/by-label/actual-budget-data
+Where=/var/lib/actual
+Type=ext4
+Options=noexec
