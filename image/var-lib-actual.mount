@@ -2,7 +2,7 @@
 Description=Mount the data directory for actual budget
 
 [Mount]
-What=/dev/disk/by-label/actual-budget-data
+What=/dev/disk/by-label/actual-budget-da
 Where=/var/lib/actual
 Type=ext4
 Options=noexec

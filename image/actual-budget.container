@@ -4,6 +4,7 @@ RequiresMountsFor=/var/lib/actual
 AssertPathIsMountPoint=/var/lib/actual
 
 [Container]
+Network=actual-budget.network
 GlobalArgs=--storage-opt=additionalimagestore=/usr/lib/bootc/storage
 ContainerName=actual-budget
 Image=docker.io/actualbudget/actual-server:sha-a08781c-alpine@sha256:cdd09d94083673f0512408bb5d46e74b405cc15620efe54ae4b5ca513c7d7d1e

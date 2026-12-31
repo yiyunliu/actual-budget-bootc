@@ -5,7 +5,7 @@ bootcmd:
 fs_setup:
   - device: /dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_id}
     filesystem: ext4
-    label: actual-budget-data
+    label: actual-budget-da
 
 packages:
   - podman
@@ -21,7 +21,8 @@ write_files:
 runcmd:
   - systemctl enable --now amazon-ssm-agent
   - |
-    podman run --rm --privileged -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v /:/target \
+    podman run --rm --privileged --network=host -v \
+             /dev:/dev -v /var/lib/containers:/var/lib/containers -v /:/target \
              --pid=host --security-opt label=type:unconfined_t \
              quay.io/yiyunliu/actual-budget-bootc:latest \
              bootc install to-existing-root --bound-images=pull \
