@@ -1,0 +1,6 @@
+{
+    "Agent": {
+        "Region": "us-east-2",
+        "UseDualStackEndpoint": true
+    }
+}

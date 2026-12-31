@@ -63,7 +63,7 @@ resource "aws_instance" "budget_server" {
     volume_size = 12
   }
 
-  user_data = templatefile("${path.module}/cloud-init.yaml.tftpl", { volume_id = replace(aws_ebs_volume.v.id, "-", "") })
+  user_data = templatefile("${path.module}/cloud-init.yaml.tftpl", { volume_id = replace(aws_ebs_volume.v.id, "-", ""), agent_config = filebase64("${path.module}/../image/amazon-ssm-agent.json") })
 
   user_data_replace_on_change = true
 

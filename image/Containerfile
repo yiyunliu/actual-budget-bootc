@@ -14,6 +14,9 @@ COPY --chmod=644 subgid /etc/subgid
 # Mount the budget volume
 COPY --chmod=644 var-lib-actual.mount /usr/lib/systemd/system/var-lib-actual.mount
 
+# Copy in the ssm agent config file. Needed to cope with v6 only
+COPY --chmod=644 amazon-ssm-agent.json /etc/amazon/ssm/amazon-ssm-agent.json
+
 # Copy over the Actual Budget quadlet
 COPY --chmod=644 ${APP_NAME}.container /usr/share/containers/systemd/${APP_NAME}.container
 RUN mkdir -p /usr/lib/bootc/bound-images.d && \
