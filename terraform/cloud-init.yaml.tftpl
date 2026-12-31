@@ -9,8 +9,10 @@ fs_setup:
 
 packages:
   - podman
+  - https://s3.dualstack.us-east-2.amazonaws.com/amazon-ssm-us-east-2/latest/linux_arm64/amazon-ssm-agent.rpm
 
 runcmd:
+  - systemctl enable --now amazon-ssm-agent
   - |
     podman run --rm --privileged -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v /:/target \
              --pid=host --security-opt label=type:unconfined_t \

@@ -51,10 +51,11 @@ resource "aws_volume_attachment" "a" {
 }
 
 resource "aws_instance" "budget_server" {
-  ami                  = data.aws_ami.fedora.id
-  availability_zone    = local.az
-  instance_type        = "t4g.micro"
-  iam_instance_profile = aws_iam_instance_profile.p.name
+  ami                    = data.aws_ami.fedora.id
+  availability_zone      = local.az
+  instance_type          = "t4g.micro"
+  iam_instance_profile   = aws_iam_instance_profile.p.name
+  vpc_security_group_ids = [aws_security_group.budget_server.id]
 
   subnet_id = data.aws_subnet.n.id
 
@@ -96,4 +97,31 @@ resource "aws_iam_role_policy_attachments_exclusive" "p" {
 resource "aws_iam_instance_profile" "p" {
   name = "budget_server_profile"
   role = aws_iam_role.r.name
+}
+
+
+resource "aws_security_group" "budget_server" {
+  name_prefix = "budget-server-sg-"
+  description = "Security group for the actual budget server"
+  vpc_id      = data.aws_subnet.n.vpc_id
+
+  lifecycle {
+    create_before_destroy = true
+  }
+
+  tags = {
+    Name = "budget-server-sg"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "allow_all_traffic_ipv4" {
+  security_group_id = aws_security_group.budget_server.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1" # semantically equivalent to all ports
+}
+
+resource "aws_vpc_security_group_egress_rule" "allow_all_traffic_ipv6" {
+  security_group_id = aws_security_group.budget_server.id
+  cidr_ipv6         = "::/0"
+  ip_protocol       = "-1" # semantically equivalent to all ports
 }
