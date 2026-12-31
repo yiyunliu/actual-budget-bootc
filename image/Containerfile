@@ -10,6 +10,7 @@ RUN systemctl enable amazon-ssm-agent
 # Enable container userns to harden the image
 COPY --chmod=644 subuid /etc/subuid
 COPY --chmod=644 subgid /etc/subgid
+COPY --chmod=644 containers.sysusers.conf /usr/lib/sysusers.d/containers.conf
 
 # Mount the budget volume
 COPY --chmod=644 var-lib-actual.mount /usr/lib/systemd/system/var-lib-actual.mount
