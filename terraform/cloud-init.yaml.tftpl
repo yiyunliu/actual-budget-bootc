@@ -5,7 +5,7 @@ bootcmd:
 fs_setup:
   - device: /dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_id}
     filesystem: ext4
-    label: actual-budget-da
+    label: budget
 
 packages:
   - podman
