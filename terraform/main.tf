@@ -8,7 +8,9 @@ terraform {
 }
 
 locals {
-  az = data.aws_subnet.n.availability_zone
+  az          = data.aws_subnet.n.availability_zone
+  domain_name = "budget.electriclam.com"
+  budget_port = 5006
 }
 
 data "aws_ami" "fedora" {
@@ -42,12 +44,16 @@ data "aws_subnet" "n" {
 resource "aws_ebs_volume" "v" {
   availability_zone = local.az
   size              = 1
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_volume_attachment" "a" {
-  device_name = "/dev/sdh"
-  volume_id   = aws_ebs_volume.v.id
-  instance_id = aws_instance.budget_server.id
+  device_name                    = "/dev/sdh"
+  volume_id                      = aws_ebs_volume.v.id
+  instance_id                    = aws_instance.budget_server.id
+  stop_instance_before_detaching = true
 }
 
 resource "aws_instance" "budget_server" {
@@ -124,4 +130,134 @@ resource "aws_vpc_security_group_egress_rule" "allow_all_traffic_ipv6" {
   security_group_id = aws_security_group.budget_server.id
   cidr_ipv6         = "::/0"
   ip_protocol       = "-1" # semantically equivalent to all ports
+}
+
+resource "aws_vpc_security_group_ingress_rule" "allow_cloudfront" {
+  security_group_id            = aws_security_group.budget_server.id
+  from_port                    = local.budget_port
+  to_port                      = local.budget_port
+  ip_protocol                  = "tcp"
+  referenced_security_group_id = data.aws_security_group.cloudfront_sg.id
+}
+
+data "aws_cloudfront_cache_policy" "nocache_policy" {
+  name = "Managed-CachingDisabled"
+}
+
+resource "aws_cloudfront_vpc_origin" "budget_server_origin" {
+  vpc_origin_endpoint_config {
+    name                   = "budget-server-origin"
+    arn                    = aws_instance.budget_server.arn
+    http_port              = local.budget_port
+    https_port             = 443
+    origin_protocol_policy = "http-only"
+
+    origin_ssl_protocols {
+      items    = ["TLSv1.2"]
+      quantity = 1
+    }
+  }
+}
+
+data "aws_security_group" "cloudfront_sg" {
+  name       = "CloudFront-VPCOrigins-Service-SG"
+  vpc_id     = data.aws_subnet.n.vpc_id
+  depends_on = [aws_cloudfront_vpc_origin.budget_server_origin]
+}
+
+
+data "aws_cloudfront_origin_request_policy" "request_policy" {
+  name = "Managed-AllViewer"
+}
+
+resource "aws_cloudfront_distribution" "budget_dist" {
+  origin {
+    domain_name = aws_instance.budget_server.private_dns
+    origin_id   = "budget-ec2"
+
+    vpc_origin_config {
+      vpc_origin_id = aws_cloudfront_vpc_origin.budget_server_origin.id
+    }
+  }
+
+  enabled         = true
+  is_ipv6_enabled = true
+  http_version    = "http2and3"
+  aliases         = [local.domain_name]
+
+  default_cache_behavior {
+    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods           = ["GET", "HEAD"]
+    target_origin_id         = "budget-ec2"
+    viewer_protocol_policy   = "redirect-to-https"
+    cache_policy_id          = data.aws_cloudfront_cache_policy.nocache_policy.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.request_policy.id
+  }
+
+  restrictions {
+    geo_restriction {
+      locations        = ["US", "CA"]
+      restriction_type = "whitelist"
+    }
+  }
+
+  tags = {
+    Environment = "production"
+  }
+
+  viewer_certificate {
+    minimum_protocol_version = "TLSv1.2_2021"
+    acm_certificate_arn      = aws_acm_certificate_validation.validation.certificate_arn
+    ssl_support_method       = "sni-only"
+  }
+}
+
+data "aws_route53_zone" "electriclam" {
+  name = "electriclam.com"
+}
+
+resource "aws_route53_record" "a_aaaa_budget" {
+  for_each = toset(["A", "AAAA"])
+  type     = each.value
+  name     = local.domain_name
+  zone_id  = data.aws_route53_zone.electriclam.zone_id
+
+  alias {
+    name                   = aws_cloudfront_distribution.budget_dist.domain_name
+    zone_id                = aws_cloudfront_distribution.budget_dist.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
+resource "aws_acm_certificate" "budget_certificate" {
+  region            = "us-east-1"
+  domain_name       = local.domain_name
+  validation_method = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_route53_record" "challenge" {
+  for_each = {
+    for dvo in aws_acm_certificate.budget_certificate.domain_validation_options : dvo.domain_name => {
+      name   = dvo.resource_record_name
+      record = dvo.resource_record_value
+      type   = dvo.resource_record_type
+    }
+  }
+
+  allow_overwrite = true
+  name            = each.value.name
+  records         = [each.value.record]
+  ttl             = 60
+  type            = each.value.type
+  zone_id         = data.aws_route53_zone.electriclam.zone_id
+}
+
+resource "aws_acm_certificate_validation" "validation" {
+  region                  = "us-east-1"
+  certificate_arn         = aws_acm_certificate.budget_certificate.arn
+  validation_record_fqdns = [for record in aws_route53_record.challenge : record.fqdn]
 }
