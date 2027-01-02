@@ -1,9 +1,9 @@
-FROM quay.io/fedora/fedora-bootc:45
+FROM quay.io/fedora/fedora-bootc:45@sha256:cc014fc68bcd8d171eaf289df9c2739eed90b13647d27df1f902d3ae833e8420
 
 ARG APP_NAME=actual-budget
 
 # Install and enable ssm agent
-RUN dnf install -y https://s3.amazonaws.com/ec2-downloads-windows/SSMAgent/latest/linux_arm64/amazon-ssm-agent.rpm && dnf clean all
+RUN dnf install -y https://s3.amazonaws.com/ec2-downloads-windows/SSMAgent/latest/linux_arm64/amazon-ssm-agent.rpm python3-boto3 && dnf clean all
 RUN systemctl enable amazon-ssm-agent
 
 
@@ -12,6 +12,9 @@ COPY --chmod=644 subuid /etc/subuid
 COPY --chmod=644 subgid /etc/subgid
 COPY --chmod=644 containers.sysusers.conf /usr/lib/sysusers.d/containers.conf
 
+# Set bootc to update every night at around 4am EST
+COPY --chmod=644 bootc-timer-3am.conf /usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/override.conf
+
 # Mount the budget volume
 COPY --chmod=644 var-lib-actual.mount /usr/lib/systemd/system/var-lib-actual.mount
 
@@ -19,6 +22,8 @@ COPY --chmod=644 var-lib-actual.mount /usr/lib/systemd/system/var-lib-actual.mou
 COPY --chmod=644 amazon-ssm-agent.json /etc/amazon/ssm/amazon-ssm-agent.json
 
 # Copy over the Actual Budget quadlet
+COPY --chmod=755 load_secret.py /usr/libexec/actual-budget/load_secret.py
+COPY --chmod=644 load-oidc-secret.service /usr/lib/systemd/system/load-oidc-secret.service
 COPY --chmod=644 ${APP_NAME}.network /usr/share/containers/systemd/${APP_NAME}.network
 COPY --chmod=644 ${APP_NAME}.container /usr/share/containers/systemd/${APP_NAME}.container
 RUN mkdir -p /usr/lib/bootc/bound-images.d && \

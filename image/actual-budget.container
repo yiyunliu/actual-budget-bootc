@@ -2,15 +2,24 @@
 Description=A budgeting app
 RequiresMountsFor=/var/lib/actual
 AssertPathIsMountPoint=/var/lib/actual
+Wants=load-oidc-secret.service
+After=load-oidc-secret.service
 
 [Container]
+Secret=google-oidc-secret
 Network=actual-budget.network
 GlobalArgs=--storage-opt=additionalimagestore=/usr/lib/bootc/storage
 ContainerName=actual-budget
-Image=docker.io/actualbudget/actual-server:sha-a08781c-alpine@sha256:cdd09d94083673f0512408bb5d46e74b405cc15620efe54ae4b5ca513c7d7d1e
+Image=docker.io/actualbudget/actual-server:27.1.0-alpine@sha256:72221a9a8ee0cbc9c5f1ac7c50cdfd38d194b32228e87fd89331225ad6b98739
 Mount=type=bind,src=/var/lib/actual,dst=/data,rw=true,idmap,relabel=private
 UserNS=auto:size=65536
 PublishPort=5006:5006
+Environment=ACTUAL_OPENID_ENFORCE=true
+Environment=ACTUAL_LOGIN_METHOD=openid
+Environment=ACTUAL_OPENID_DISCOVERY_URL=https://accounts.google.com/.well-known/openid-configuration
+Environment=ACTUAL_OPENID_CLIENT_SECRET_FILE=/run/secrets/google-oidc-secret
+Environment=ACTUAL_OPENID_CLIENT_ID=727766007179-dp084ha8ul7ijj8dpdiuettansidmb0d.apps.googleusercontent.com
+Environment=ACTUAL_OPENID_SERVER_HOSTNAME=https://budget.electriclam.com
 
 [Service]
 Restart=always

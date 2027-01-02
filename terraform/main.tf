@@ -76,6 +76,10 @@ resource "aws_instance" "budget_server" {
   tags = {
     Name = "actual-budget-server"
   }
+
+  lifecycle {
+    ignore_changes = [ami]
+  }
 }
 
 data "aws_iam_policy_document" "ec2" {
@@ -89,15 +93,33 @@ data "aws_iam_policy_document" "ec2" {
   }
 }
 
+data "aws_iam_policy_document" "client_secret_ro" {
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = [aws_ssm_parameter.google_client_secret.arn]
+  }
+}
+
 # role for the instance
 resource "aws_iam_role" "r" {
   name               = "budget_server_role"
   assume_role_policy = data.aws_iam_policy_document.ec2.json
 }
 
+resource "aws_iam_policy" "client_secret_ro" {
+  name        = "BudgetOIDCSecretRead"
+  path        = "/"
+  description = "Policy that grants the budget instance access to the encrypted client secret"
+  policy      = data.aws_iam_policy_document.client_secret_ro.json
+}
+
+data "aws_iam_policy" "ssmcore" {
+  name = "AmazonSSMManagedEC2InstanceDefaultPolicy"
+}
+
 resource "aws_iam_role_policy_attachments_exclusive" "p" {
   role_name   = aws_iam_role.r.name
-  policy_arns = ["arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+  policy_arns = [data.aws_iam_policy.ssmcore.arn, aws_iam_policy.client_secret_ro.arn]
 }
 
 resource "aws_iam_instance_profile" "p" {
@@ -146,7 +168,7 @@ data "aws_cloudfront_cache_policy" "nocache_policy" {
 
 resource "aws_cloudfront_vpc_origin" "budget_server_origin" {
   vpc_origin_endpoint_config {
-    name                   = "budget-server-origin"
+    name                   = "budget-server-${aws_instance.budget_server.id}"
     arn                    = aws_instance.budget_server.arn
     http_port              = local.budget_port
     https_port             = 443
@@ -156,6 +178,11 @@ resource "aws_cloudfront_vpc_origin" "budget_server_origin" {
       items    = ["TLSv1.2"]
       quantity = 1
     }
+  }
+
+  lifecycle {
+    create_before_destroy = true
+    replace_triggered_by  = [aws_instance.budget_server.id]
   }
 }
 
@@ -260,4 +287,20 @@ resource "aws_acm_certificate_validation" "validation" {
   region                  = "us-east-1"
   certificate_arn         = aws_acm_certificate.budget_certificate.arn
   validation_record_fqdns = [for record in aws_route53_record.challenge : record.fqdn]
+}
+
+locals {
+  secret_name = "/actual-budget/openid-client-secret"
+}
+
+resource "aws_ssm_parameter" "google_client_secret" {
+  name             = local.secret_name
+  description      = "OpenID client secret for Actual Budget"
+  value_wo         = var.google_client_secret
+  value_wo_version = 1
+  type             = "SecureString"
+
+  tags = {
+    environment = "production"
+  }
 }
